@@ -1,7 +1,10 @@
-from fastapi import APIRouter, Form
+from fastapi import APIRouter, Form, HTTPException
 from ingestion.github import download_and_extract_repo
 from ingestion.normalize import normalize_repo
 from utils.hashing import repo_id_from_url
+from memory.signals import extract_project_signals
+from memory.profile import build_project_profile
+from memory.store import save_project_profile
 import shutil
 import os
 import json
@@ -36,3 +39,23 @@ def ingest_repo(repo_url: str = Form(...)):
         "repo_id": repo_id,
         "files_ingested": len(files)
     }
+
+@router.post("/build-profile")
+def build_profile(repo_id: str = Form(...)):
+    repo_dir = f"storage/repos/{repo_id}"
+
+    if not os.path.exists(repo_dir):
+        raise HTTPException(status_code=404, detail="Repo not found")
+
+    signals = extract_project_signals(repo_dir)
+
+    try:
+        profile = build_project_profile(signals)
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to build project profile: {str(e)}"
+        )
+
+    save_project_profile(repo_id, profile)
+    return profile

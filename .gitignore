@@ -7,9 +7,16 @@ venv
 # storage folder
 storage/repos/
 storage/tmp/
+storage/memory/
 
 # utils folder
 utils/__pycache__
 
 # ingestion folder
 ingestion/__pycache__
+
+# llm
+llm/__pycache__
+
+# memory
+memory/__pycache__

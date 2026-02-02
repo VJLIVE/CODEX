@@ -1,5 +1,4 @@
 import os
-import json
 from ingestion.filters import should_include
 
 def normalize_repo(root_dir: str, storage_dir: str):
