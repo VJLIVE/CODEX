@@ -6,6 +6,7 @@ from memory.signals import extract_project_signals
 from memory.profile import build_project_profile
 from memory.store import save_project_profile
 from symbols.index import build_symbol_index
+from semantic.index import build_semantic_index
 import shutil
 import os
 import json
@@ -72,4 +73,11 @@ def build_symbols(repo_id: str = Form(...)):
 
     return {
         "symbols_indexed": len(symbols)
+    }
+
+@router.post("/build-semantic")
+def build_semantic(repo_id: str = Form(...)):
+    count = build_semantic_index(repo_id)
+    return {
+        "semantic_chunks": count
     }

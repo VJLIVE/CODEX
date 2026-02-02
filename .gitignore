@@ -24,3 +24,6 @@ memory/__pycache__
 
 # symbols
 symbols/__pycache__
+
+#semantic folder
+semantic/__pycache__
