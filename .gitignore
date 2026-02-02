@@ -27,3 +27,6 @@ symbols/__pycache__
 
 #semantic folder
 semantic/__pycache__
+
+# router folder
+router/__pycache__

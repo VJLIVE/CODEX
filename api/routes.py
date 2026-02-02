@@ -1,3 +1,4 @@
+from router.dispatcher import answer_question
 from fastapi import APIRouter, Form, HTTPException
 from ingestion.github import download_and_extract_repo
 from ingestion.normalize import normalize_repo
@@ -80,4 +81,11 @@ def build_semantic(repo_id: str = Form(...)):
     count = build_semantic_index(repo_id)
     return {
         "semantic_chunks": count
+    }
+
+@router.post("/chat")
+def chat(repo_id: str = Form(...), question: str = Form(...)):
+    answer = answer_question(repo_id, question)
+    return {
+        "answer": answer
     }
