@@ -1,0 +1,15 @@
+venv
+.env
+
+# api folder
+/api/__pycache__
+
+# storage folder
+storage/repos/
+storage/tmp/
+
+# utils folder
+utils/__pycache__
+
+# ingestion folder
+ingestion/__pycache__
