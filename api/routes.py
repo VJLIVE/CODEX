@@ -5,6 +5,7 @@ from utils.hashing import repo_id_from_url
 from memory.signals import extract_project_signals
 from memory.profile import build_project_profile
 from memory.store import save_project_profile
+from symbols.index import build_symbol_index
 import shutil
 import os
 import json
@@ -59,3 +60,16 @@ def build_profile(repo_id: str = Form(...)):
 
     save_project_profile(repo_id, profile)
     return profile
+
+@router.post("/build-symbols")
+def build_symbols(repo_id: str = Form(...)):
+    repo_dir = f"storage/repos/{repo_id}"
+
+    if not os.path.exists(repo_dir):
+        raise HTTPException(status_code=404, detail="Repo not found")
+
+    symbols = build_symbol_index(repo_dir, repo_id)
+
+    return {
+        "symbols_indexed": len(symbols)
+    }

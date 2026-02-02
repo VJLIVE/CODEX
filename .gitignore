@@ -8,6 +8,7 @@ venv
 storage/repos/
 storage/tmp/
 storage/memory/
+storage/index/
 
 # utils folder
 utils/__pycache__
@@ -20,3 +21,6 @@ llm/__pycache__
 
 # memory
 memory/__pycache__
+
+# symbols
+symbols/__pycache__

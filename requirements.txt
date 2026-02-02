@@ -4,3 +4,4 @@ python-dotenv
 requests
 python-multipart
 groq
+tree-sitter==0.20.1
