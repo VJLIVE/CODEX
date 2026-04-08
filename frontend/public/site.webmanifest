@@ -1,0 +1,17 @@
+{
+  "name": "CodeX AI",
+  "short_name": "CodeX AI",
+  "description": "Repository Code Analysis Tool powered by AI",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#c17a4a",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

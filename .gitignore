@@ -4,6 +4,7 @@ backend/services/__pycache__
 backend/models/__pycache__
 backend/config/__pycache__
 backend/__pycache__
+backend/tree_cache
 venv/
 backend/.env
 backend/cache/
