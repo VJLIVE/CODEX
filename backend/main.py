@@ -230,19 +230,10 @@ async def chat(req: ChatRequest):
             try:
                 with open(full_path, "r", encoding="utf-8") as f:
                     content = f.read()[:MAX_FILE_CHARS]
-                    
-                    # For package.json and similar, include full content
-                    if file.lower() in ['package.json', 'requirements.txt', 'composer.json']:
-                        content = f.read()
 
-                    code_context += f"""
-### FILE: {file}
-```
-{content}
-```
-"""
+                code_context += f"### FILE: {file}\n```\n{content}\n```\n\n"
             except Exception as e:
-                code_context += f"\n### FILE: {file}\n(Error reading: {str(e)})\n"
+                code_context += f"### FILE: {file}\n(Error reading: {str(e)})\n\n"
 
         # =========================
         # STEP 3: GENERATE ANSWER
@@ -250,99 +241,38 @@ async def chat(req: ChatRequest):
         yield f"data: {json.dumps({'type': 'status', 'message': 'Generating answer...'})}\n\n"
         await asyncio.sleep(0.1)
 
-        # Determine question type for adaptive response
         question_lower = req.question.lower()
-        is_overview = any(word in question_lower for word in ['what is', 'overview', 'about', 'explain project', 'describe project'])
-        is_flow = any(word in question_lower for word in ['flow', 'how does', 'process', 'work', 'step'])
-        is_specific = any(word in question_lower for word in ['database', 'which', 'what database', 'what framework', 'what library'])
-        
+        is_overview = any(word in question_lower for word in ['what is', 'overview', 'about', 'explain', 'describe', 'purpose'])
+        is_flow = any(word in question_lower for word in ['flow', 'how does', 'how do', 'process', 'work', 'step'])
+
         if is_overview:
-            response_instruction = """Provide a comprehensive, easy-to-understand overview:
-
-CRITICAL: If the README is generic (just talks about Vue, React, build tools, etc.), you MUST look at the actual source code to understand what this specific project does.
-
-FOCUS ON:
-- What does THIS SPECIFIC application do? (not just "it's a Vue app" - what's the actual purpose?)
-- What problem does it solve? (in simple terms)
-- Who is it for? (target users)
-- What can users do with it? (main features explained simply)
-- How does it work at a high level? (user journey, not technical details)
-- What makes it special or unique?
-
-MENTION BRIEFLY:
-- Key technologies (just names, no deep technical details)
-- Architecture (only if it helps understand the project better)
-
-WRITING STYLE:
-- Write as if explaining to someone who isn't a developer
-- Use descriptive, engaging language
-- Focus on the "why" and "what" more than the "how"
-- Keep technical jargon minimal
-- Make it interesting and clear
-- If you can't find specific functionality in the code, say so honestly
-
-Be detailed and thorough, but prioritize clarity over technical depth."""
+            style_hint = (
+                "Give a clear, thorough overview of what this project does, who it's for, "
+                "and its main features. Base your answer on the actual source code — "
+                "routes, components, models — not just the README. "
+                "Write in plain English paragraphs. Mention key technologies naturally."
+            )
         elif is_flow:
-            response_instruction = """Explain the flow step-by-step:
-- Break down the process into clear steps
-- Explain what happens at each stage
-- Mention which components/files are involved
-Be clear and sequential."""
-        elif is_specific:
-            response_instruction = """Answer the specific question directly:
-- Give a concise, focused answer (1-3 sentences)
-- Mention the specific technology/tool found
-- Reference which file(s) show this
-Be brief and precise."""
+            style_hint = (
+                "Explain the process step by step. Reference the relevant files and functions "
+                "at each stage. Be concrete and sequential."
+            )
         else:
-            response_instruction = """Answer the question naturally:
-- Focus on what was asked
-- Be as detailed or brief as the question requires
-- Mention relevant files and code
-Be helpful and clear."""
-        
-        final_prompt = f"""You are analyzing a code repository to help people understand it. Answer the question based on ALL the provided code files.
+            style_hint = (
+                "Answer directly and concisely. Reference specific files or functions where relevant. "
+                "Use code snippets if they help clarify."
+            )
 
-QUESTION:
-{req.question}
+        final_prompt = f"""You are a senior software engineer reviewing a codebase. \
+Answer the question below using only the provided source files as evidence.
 
-CODE FILES:
+Question: {req.question}
+
+{style_hint}
+
+Source files:
 {code_context}
-
-ANALYSIS INSTRUCTIONS:
-1. Read through ALL provided files carefully
-2. Start with README to get initial context
-3. If README is generic or lacks specific project details:
-   - Look at the actual source code files (src/, app/, pages/, routes/, api/)
-   - Check what the application actually does by reading main files, routes, components
-   - Understand the real functionality from the code, not just the setup
-4. Look for:
-   - README files for project description and purpose
-   - Package.json or requirements.txt for technologies used
-   - Main application files (main.py, app.ts, index.js, page.tsx) to understand core functionality
-   - API routes and endpoints to see what features exist
-   - Components and pages to understand the UI and user interactions
-   - Imports and dependencies (mongoose, mongodb, prisma, sequelize, etc.)
-   - Configuration files (.env references, config files)
-   - Model/Schema definitions (User, Product, etc.)
-   - Database connection strings or setup
-   - Smart contracts or blockchain code if present
-5. Cross-reference information across multiple files
-6. Understand the big picture: What does this app actually DO for users?
-
-RESPONSE INSTRUCTIONS:
-{response_instruction}
-
-FORMATTING RULES:
-- Write naturally in plain, professional English
-- Do NOT use labels like "YES:", "NO:", "Confidence:", "Answer:", "Main Purpose:", "Key Technologies:"
-- Do NOT use childish analogies or oversimplified examples
-- Write in flowing paragraphs, not bullet-point lists (unless listing features)
-- Be specific about file names only when it adds value
-- If you find multiple technologies (e.g., MongoDB + Algorand), weave them naturally into your explanation
-- For overview questions: Focus on what the project does and why it matters, not just listing technologies
-
-Your answer:"""
+Answer:"""
 
         full_answer = ""
 
