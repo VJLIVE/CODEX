@@ -1,8 +1,8 @@
 import requests
+import json
 
 OLLAMA_URL = "http://localhost:11434/api/generate"
 MODEL = "qwen2.5-coder"
-
 
 OLLAMA_OPTIONS = {
     "temperature": 0.1,
@@ -13,21 +13,28 @@ OLLAMA_OPTIONS = {
     "num_ctx": 16384,
 }
 
+SYSTEM_PROMPT = (
+    "You are a senior software engineer. "
+    "When given source code files and a question, you analyze the code carefully and give a clear, accurate answer. "
+    "You only use the provided files as evidence. You never make up information not present in the code."
+)
+
 
 def ask_ollama(prompt):
     response = requests.post(OLLAMA_URL, json={
         "model": MODEL,
+        "system": SYSTEM_PROMPT,
         "prompt": prompt,
         "stream": False,
         "options": OLLAMA_OPTIONS,
     })
-
     return response.json()["response"]
 
 
 def ask_ollama_stream(prompt):
     response = requests.post(OLLAMA_URL, json={
         "model": MODEL,
+        "system": SYSTEM_PROMPT,
         "prompt": prompt,
         "stream": True,
         "options": OLLAMA_OPTIONS,
@@ -36,7 +43,6 @@ def ask_ollama_stream(prompt):
     for line in response.iter_lines(decode_unicode=True):
         if line:
             try:
-                import json
                 data = json.loads(line)
                 if 'response' in data:
                     yield data['response']

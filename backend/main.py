@@ -263,16 +263,13 @@ async def chat(req: ChatRequest):
                 "Use code snippets if they help clarify."
             )
 
-        final_prompt = f"""You are a senior software engineer reviewing a codebase. \
-Answer the question below using only the provided source files as evidence.
+        final_prompt = f"""Here are the source files from the repository:
+
+{code_context}
 
 Question: {req.question}
 
-{style_hint}
-
-Source files:
-{code_context}
-Answer:"""
+{style_hint}"""
 
         full_answer = ""
 
