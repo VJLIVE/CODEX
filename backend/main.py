@@ -8,6 +8,7 @@ import re
 
 from repo_utils import clone_repo
 from ollama_utils import ask_ollama, ask_ollama_stream
+from repo_indexer import build_index, load_index, get_files_from_index, generate_repo_summary
 
 app = FastAPI()
 
@@ -157,9 +158,51 @@ def find_candidate_files(repo_path, question, max_files=8):
 def clone(req: CloneRequest):
     try:
         repo_name = clone_repo(req.github_url, BASE_REPO_PATH)
+        repo_path = os.path.join(BASE_REPO_PATH, repo_name)
+
+        # Build the file index immediately after cloning
+        index = build_index(repo_path, repo_name)
+
+        # Generate and cache the repo summary in the background
+        import threading
+        threading.Thread(
+            target=generate_repo_summary,
+            args=(repo_name, index),
+            daemon=True
+        ).start()
+
         return {"success": True, "repo_name": repo_name}
     except Exception as e:
         return {"success": False, "error": str(e)}
+
+
+class ReindexRequest(BaseModel):
+    repo: str
+
+
+@app.post("/reindex")
+def reindex(req: ReindexRequest):
+    """Force re-index a repo (useful after manual file changes)."""
+    repo_path = os.path.join(BASE_REPO_PATH, req.repo)
+    if not os.path.exists(repo_path):
+        return {"success": False, "error": "repo not found"}
+    index = build_index(repo_path, req.repo)
+    return {"success": True, "files_indexed": len(index["files"])}
+
+
+@app.get("/index-status/{repo_name}")
+def index_status(repo_name: str):
+    """Check whether a repo has a cached index."""
+    from repo_indexer import load_index
+    index = load_index(repo_name)
+    if index is None:
+        return {"indexed": False}
+    return {
+        "indexed": True,
+        "files": len(index["files"]),
+        "indexed_at": index.get("indexed_at"),
+        "has_summary": bool(index.get("summary"))
+    }
 
 
 @app.get("/repos")
@@ -188,66 +231,56 @@ async def chat(req: ChatRequest):
             return
 
         # =========================
-        # STEP 1: FILE SELECTION
+        # STEP 1: LOAD INDEX
         # =========================
-        yield f"data: {json.dumps({'type': 'status', 'message': 'Finding relevant files...'})}\n\n"
-        await asyncio.sleep(0.1)
+        yield f"data: {json.dumps({'type': 'status', 'message': 'Loading repository index...'})}\n\n"
+        await asyncio.sleep(0.05)
 
-        files = find_candidate_files(repo_path, req.question)
+        index = load_index(req.repo)
 
-        if not files:
+        # If no index exists yet (e.g. repo was cloned before this feature),
+        # build it on the fly now
+        if index is None:
+            yield f"data: {json.dumps({'type': 'status', 'message': 'Building index for the first time...'})}\n\n"
+            await asyncio.sleep(0.05)
+            index = build_index(repo_path, req.repo)
+
+        # =========================
+        # STEP 2: SELECT FILES FROM INDEX
+        # =========================
+        relevant_files = get_files_from_index(index, req.question)
+
+        if not relevant_files:
             yield f"data: {json.dumps({'type': 'error', 'message': 'No relevant files found'})}\n\n"
             return
 
-        yield f"data: {json.dumps({'type': 'files_selected', 'files': files})}\n\n"
+        file_names = [path for path, _ in relevant_files]
+        yield f"data: {json.dumps({'type': 'files_selected', 'files': file_names})}\n\n"
 
         # =========================
-        # STEP 2: READ FILES
+        # STEP 3: BUILD CONTEXT
         # =========================
+        question_lower = req.question.lower()
+        is_overview = any(word in question_lower for word in [
+            'what is', 'what does', 'overview', 'about', 'explain',
+            'describe', 'purpose', 'project', 'what are'
+        ])
+
         code_context = ""
-        MAX_FILE_CHARS = 6000   # Was 15000 — keeps context tight and fast
-        MAX_TOTAL_CHARS = 30000 # Hard cap on total context sent to model
-        
-        # Prioritize smaller files first to get more coverage
-        file_sizes = []
-        for file in files:
-            full_path = os.path.join(repo_path, file)
-            try:
-                size = os.path.getsize(full_path)
-                file_sizes.append((size, file))
-            except:
-                file_sizes.append((float('inf'), file))
-        
-        # Sort: smaller files first, then larger ones
-        file_sizes.sort()
-        sorted_files = [f for _, f in file_sizes]
 
-        for file in sorted_files:
-            # Stop adding files once we've hit the total context cap
-            if len(code_context) >= MAX_TOTAL_CHARS:
-                break
+        # For overview questions, prepend the cached summary if available
+        if is_overview and index.get("summary"):
+            code_context += f"### PROJECT SUMMARY (pre-analyzed)\n{index['summary']}\n\n"
 
-            yield f"data: {json.dumps({'type': 'reading_file', 'file': file})}\n\n"
-            await asyncio.sleep(0.05)
-
-            full_path = os.path.join(repo_path, file)
-
-            try:
-                with open(full_path, "r", encoding="utf-8") as f:
-                    content = f.read()[:MAX_FILE_CHARS]
-
-                code_context += f"### FILE: {file}\n```\n{content}\n```\n\n"
-            except Exception as e:
-                code_context += f"### FILE: {file}\n(Error reading: {str(e)})\n\n"
+        for rel_path, content in relevant_files:
+            code_context += f"### FILE: {rel_path}\n```\n{content}\n```\n\n"
 
         # =========================
-        # STEP 3: GENERATE ANSWER
+        # STEP 4: GENERATE ANSWER
         # =========================
         yield f"data: {json.dumps({'type': 'status', 'message': 'Generating answer...'})}\n\n"
-        await asyncio.sleep(0.1)
+        await asyncio.sleep(0.05)
 
-        question_lower = req.question.lower()
-        is_overview = any(word in question_lower for word in ['what is', 'overview', 'about', 'explain', 'describe', 'purpose'])
         is_flow = any(word in question_lower for word in ['flow', 'how does', 'how do', 'process', 'work', 'step'])
 
         if is_overview:
@@ -285,7 +318,6 @@ Question: {req.question}
                     yield f"data: {json.dumps({'type': 'answer_chunk', 'chunk': chunk})}\n\n"
 
         except Exception:
-            # fallback
             full_answer = ask_ollama(final_prompt)
             yield f"data: {json.dumps({'type': 'answer_chunk', 'chunk': full_answer})}\n\n"
 
@@ -295,7 +327,7 @@ Question: {req.question}
         yield f"data: {json.dumps({
             'type': 'answer_complete',
             'answer': full_answer,
-            'files_used': files
+            'files_used': file_names
         })}\n\n"
 
     return StreamingResponse(generate(), media_type="text/event-stream")

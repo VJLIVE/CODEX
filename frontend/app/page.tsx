@@ -21,6 +21,7 @@ export default function Home() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
   const [cloning, setCloning] = useState(false);
+  const [indexing, setIndexing] = useState(false);
   const [currentStatus, setCurrentStatus] = useState("");
   const [currentFile, setCurrentFile] = useState<string | null>(null);
   const [streamingAnswer, setStreamingAnswer] = useState("");
@@ -56,6 +57,8 @@ export default function Home() {
         setSelectedRepo(data.repo_name);
         setGithubUrl("");
         await fetchRepos();
+        // Poll until the background summary generation is done
+        pollIndexStatus(data.repo_name);
       } else {
         alert("Failed to clone: " + data.error);
       }
@@ -64,6 +67,25 @@ export default function Home() {
     } finally {
       setCloning(false);
     }
+  };
+
+  const pollIndexStatus = async (repoName: string) => {
+    setIndexing(true);
+    const MAX_POLLS = 30; // 30 × 2s = 60s max wait
+    for (let i = 0; i < MAX_POLLS; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      try {
+        const res = await fetch(`http://localhost:8000/index-status/${repoName}`);
+        const data = await res.json();
+        if (data.has_summary) {
+          setIndexing(false);
+          return;
+        }
+      } catch {
+        // ignore, keep polling
+      }
+    }
+    setIndexing(false); // timeout
   };
 
   const sendMessage = async () => {
@@ -214,6 +236,12 @@ export default function Home() {
                 </>
               )}
             </button>
+            {indexing && (
+              <div className="flex items-center gap-2 text-xs opacity-60 mt-1">
+                <Loader2 size={12} className="animate-spin" style={{ color: 'var(--accent)' }} />
+                Indexing &amp; analyzing repo...
+              </div>
+            )}
           </div>
         </div>
 
