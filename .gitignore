@@ -9,3 +9,4 @@ venv/
 backend/.env
 backend/cache/
 backend/repos/
+backend/repo_indexes/
