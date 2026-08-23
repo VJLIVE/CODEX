@@ -9,8 +9,8 @@ OLLAMA_OPTIONS = {
     "top_p": 0.9,
     "top_k": 40,
     "repeat_penalty": 1.1,
-    "num_predict": 2048,
-    "num_ctx": 16384,
+    "num_predict": 512,   # Was 2048 — shorter answers are faster
+    "num_ctx": 8192,      # Was 16384 — halved context window
 }
 
 SYSTEM_PROMPT = (

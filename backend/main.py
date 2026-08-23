@@ -38,7 +38,7 @@ class ChatRequest(BaseModel):
 # =========================
 # FILE SELECTION (NO AI)
 # =========================
-def find_candidate_files(repo_path, question, max_files=15):
+def find_candidate_files(repo_path, question, max_files=8):
     keywords = re.findall(r'\w+', question.lower())
     scored_files = []
     
@@ -205,7 +205,8 @@ async def chat(req: ChatRequest):
         # STEP 2: READ FILES
         # =========================
         code_context = ""
-        MAX_FILE_CHARS = 15000  # Increased for deeper analysis
+        MAX_FILE_CHARS = 6000   # Was 15000 — keeps context tight and fast
+        MAX_TOTAL_CHARS = 30000 # Hard cap on total context sent to model
         
         # Prioritize smaller files first to get more coverage
         file_sizes = []
@@ -222,6 +223,10 @@ async def chat(req: ChatRequest):
         sorted_files = [f for _, f in file_sizes]
 
         for file in sorted_files:
+            # Stop adding files once we've hit the total context cap
+            if len(code_context) >= MAX_TOTAL_CHARS:
+                break
+
             yield f"data: {json.dumps({'type': 'reading_file', 'file': file})}\n\n"
             await asyncio.sleep(0.05)
 
